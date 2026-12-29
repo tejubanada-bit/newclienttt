@@ -1,0 +1,6 @@
+{
+  "name": "agency-join-tracker",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}

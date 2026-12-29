@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/c/:slug", "destination": "/api/page?slug=:slug" },
+    { "source": "/go/:slug", "destination": "/api/go?slug=:slug" },
+    { "source": "/d/:slug", "destination": "/api/dashboard?slug=:slug" },
+    { "source": "/admin", "destination": "/api/admin" },
+    { "source": "/", "destination": "/api/admin" }
+  ]
+}
