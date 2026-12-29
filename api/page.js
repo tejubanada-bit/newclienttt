@@ -17,10 +17,10 @@ fbq('track', 'PageView');
 <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${id}&ev=PageView&noscript=1"/></noscript>`;
 }
 
-function joinScript(slug) {
+function joinScript(slug, clickEvent) {
   return `<script>
 (function () {
-  var GO = '/go/${slug}';
+  var GO = '/go/${slug}', EV = ${JSON.stringify(clickEvent || '')};
   var p = new URLSearchParams(location.search), out = new URLSearchParams();
   ['fbclid','utm_campaign','utm_source','utm_medium'].forEach(function (k) { if (p.get(k)) out.set(k, p.get(k)); });
   var href = GO + (out.toString() ? '?' + out.toString() : '');
@@ -35,8 +35,11 @@ function joinScript(slug) {
       el.__joinWired = true;
       if (el.tagName === 'A') { el.setAttribute('href', href); el.removeAttribute('target'); }
       el.addEventListener('click', function (e) {
-        if (window.fbq) fbq('trackCustom', 'JoinButtonClick');
-        if (el.tagName !== 'A') { e.preventDefault(); location.href = href; }
+        var eid = 'click_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        var to = href + (href.indexOf('?') < 0 ? '?' : '&') + 'eid=' + eid;
+        if (window.fbq && EV) fbq('track', EV, {}, { eventID: eid });
+        if (el.tagName === 'A') el.setAttribute('href', to);
+        else { e.preventDefault(); location.href = to; }
       });
     });
   }
@@ -55,7 +58,7 @@ export function buildPage(c) {
   if (c.pixelId && !hasPixel) {
     html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, pixelCode(c.pixelId) + '\n</head>') : pixelCode(c.pixelId) + html;
   }
-  const js = joinScript(c.slug);
+  const js = joinScript(c.slug, c.clickEvent === undefined ? 'Contact' : c.clickEvent);
   html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, js + '\n</body>') : html + js;
   return html;
 }

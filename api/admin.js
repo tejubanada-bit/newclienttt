@@ -1,14 +1,10 @@
 // एडमिन पैनल: /admin
 // GET  -> पैनल का पेज
-// POST -> पैनल की कार्रवाइयाँ (हेडर x-admin-key = ADMIN_KEY)
+// POST -> पैनल की कार्रवाइयाँ (हेडर x-admin-key = एडमिन पासवर्ड)
 import { tg, redis, randomKey, baseUrlOf, istDay, META_VERSION } from '../lib/util.js';
 import { getClient, saveClient, deleteClient, listClients, slugify, lastDays, readDays, summarize } from '../lib/store.js';
 import { ADMIN_HTML } from '../lib/admin-html.js';
-
-function authed(req) {
-  const k = process.env.ADMIN_KEY;
-  return !!k && req.headers['x-admin-key'] === k;
-}
+import { needsSetup, checkAdmin, setupAdmin } from '../lib/auth.js';
 
 function urls(c) {
   return {
@@ -100,7 +96,7 @@ async function act(req) {
         out.push({
           slug: c.slug, name: c.name, paused: !!c.paused, botUsername: c.botUsername || '',
           lastCheck: c.lastCheck || [], lastError: (await redis(['GET', `lasterror:${c.slug}`])) || '',
-          testMode: !!c.testEventCode, ...urls(c), today, week,
+          testMode: !!c.testEventCode, clickEvent: c.clickEvent === undefined ? 'Contact' : c.clickEvent, ...urls(c), today, week,
         });
       }
       return { ok: true, clients: out, today: istDay() };
@@ -143,6 +139,7 @@ async function act(req) {
         capiToken: String(inC.capiToken || '').trim(),
         testEventCode: String(inC.testEventCode || '').trim(),
         eventName: String(inC.eventName || 'Lead').trim() || 'Lead',
+        clickEvent: ['Contact', 'SubmitApplication', ''].includes(inC.clickEvent) ? inC.clickEvent : 'Contact',
         html: String(inC.html || ''),
         paused: !!inC.paused,
         baseUrl: baseUrlOf(req),
@@ -198,9 +195,17 @@ export default async function handler(req, res) {
     return res.status(200).send(ADMIN_HTML);
   }
   if (req.method !== 'POST') return res.status(405).json({ ok: false });
-  if (!process.env.ADMIN_KEY) return res.status(500).json({ ok: false, error: 'Vercel में ADMIN_KEY नहीं डाला' });
-  if (!authed(req)) return res.status(401).json({ ok: false, error: 'पासवर्ड गलत है' });
   try {
+    const action = (req.body || {}).action;
+    if (action === 'status') return res.status(200).json({ ok: true, needsSetup: await needsSetup() });
+    if (action === 'setup') {
+      const pw = String((req.body || {}).password || '');
+      if (pw.length < 8) return res.status(400).json({ ok: false, error: 'पासवर्ड कम से कम 8 अक्षर का रखिए' });
+      if (!(await needsSetup())) return res.status(403).json({ ok: false, error: 'पासवर्ड पहले से बना हुआ है' });
+      if (!(await setupAdmin(pw))) return res.status(403).json({ ok: false, error: 'पासवर्ड पहले से बना हुआ है' });
+      return res.status(200).json({ ok: true });
+    }
+    if (!(await checkAdmin(req.headers['x-admin-key']))) return res.status(401).json({ ok: false, error: 'पासवर्ड गलत है' });
     return res.status(200).json(await act(req));
   } catch (e) {
     console.error('admin error:', e.message);
